@@ -10,6 +10,8 @@ export interface TrainingSession {
   status: string
   createdAt: string
   updatedAt: string
+  // Derived on read by the API: number of waitlisted registrations for this session.
+  waitlistedCount: number
 }
 
 export interface Registration {
@@ -19,4 +21,8 @@ export interface Registration {
   email: string
   status: string
   createdAt: string
+}
+
+export interface WaitlistedRegistration extends Registration {
+  position: number
 }

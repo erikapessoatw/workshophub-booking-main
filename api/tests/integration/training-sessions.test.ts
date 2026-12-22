@@ -55,6 +55,7 @@ describe('GET /api/training-sessions', () => {
       expect(session).toHaveProperty('location')
       expect(session).toHaveProperty('deliveryMode')
       expect(session).toHaveProperty('status')
+      expect(session).toHaveProperty('waitlistedCount')
     }
   })
 })
@@ -95,7 +96,7 @@ describe('POST /api/training-sessions/:id/registrations', () => {
       sessionId: session.id,
       name: 'Test Attendee',
       email: 'test-attendee@example.com',
-      status: 'registered',
+      status: 'confirmed',
     })
     expect(response.body.id).toBeDefined()
     expect(response.body.createdAt).toBeDefined()
@@ -169,19 +170,64 @@ describe('POST /api/training-sessions/:id/registrations', () => {
     expect(response.body.error).toBeDefined()
   })
 
-  it('returns 409 when the session is full and leaves registered unchanged', async () => {
+  it('returns 202 with a waitlisted registration when the session is full, and leaves registered unchanged', async () => {
     const session = await getFullSession()
     const original = session.registered
 
     const response = await request(app)
       .post(`/api/training-sessions/${session.id}/registrations`)
-      .send({ name: 'Test Attendee', email: 'test-full@example.com' })
+      .send({ name: 'Test Attendee', email: 'test-waitlist-one@example.com' })
 
-    expect(response.status).toBe(409)
-    expect(response.body.error).toBeDefined()
+    expect(response.status).toBe(202)
+    expect(response.body).toMatchObject({
+      sessionId: session.id,
+      name: 'Test Attendee',
+      email: 'test-waitlist-one@example.com',
+      status: 'waitlisted',
+    })
+    expect(response.body.position).toBeGreaterThanOrEqual(1)
+    expect(response.body.id).toBeDefined()
+    expect(response.body.createdAt).toBeDefined()
 
+    // Waitlist joins must never touch the occupancy counter.
     const afterResponse = await request(app).get(`/api/training-sessions/${session.id}`)
     expect(afterResponse.status).toBe(200)
     expect(afterResponse.body.registered).toBe(original)
+  })
+
+  it('assigns waitlist positions in join order and reports the derived waitlist size', async () => {
+    const session = await getFullSession()
+
+    const first = await request(app)
+      .post(`/api/training-sessions/${session.id}/registrations`)
+      .send({ name: 'Test Attendee', email: 'test-order-one@example.com' })
+    expect(first.status).toBe(202)
+    expect(first.body.position).toBe(1)
+
+    const second = await request(app)
+      .post(`/api/training-sessions/${session.id}/registrations`)
+      .send({ name: 'Test Attendee', email: 'test-order-two@example.com' })
+    expect(second.status).toBe(202)
+    expect(second.body.position).toBe(2)
+
+    // Derived on read: both read endpoints report the waitlist size. Asserted
+    // here, before this test's own rows are cleaned up by afterEach.
+    const listResponse = await request(app).get('/api/training-sessions')
+    const listed = listResponse.body.find((s: { id: number }) => s.id === session.id)
+    expect(listed.waitlistedCount).toBe(2)
+
+    const detailResponse = await request(app).get(`/api/training-sessions/${session.id}`)
+    expect(detailResponse.status).toBe(200)
+    expect(detailResponse.body.waitlistedCount).toBe(2)
+  })
+
+  it('still returns 400 for missing fields when the session is full', async () => {
+    const session = await getFullSession()
+    const response = await request(app)
+      .post(`/api/training-sessions/${session.id}/registrations`)
+      .send({})
+
+    expect(response.status).toBe(400)
+    expect(response.body.error).toBeDefined()
   })
 })

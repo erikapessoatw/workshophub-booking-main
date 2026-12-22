@@ -66,8 +66,13 @@ router.post('/:id/registrations', async (req: Request, res: Response) => {
   const { name, email } = req.body ?? {}
 
   try {
-    const registration = await createRegistration(id, name, email)
-    res.status(201).json(registration)
+    const result = await createRegistration(id, name, email)
+    if (result.kind === 'confirmed') {
+      res.status(201).json(result.registration)
+    } else {
+      // Full session: the join is accepted onto the waitlist, not confirmed.
+      res.status(202).json({ ...result.registration, position: result.position })
+    }
   } catch (error) {
     const err = error as { status?: number; error?: string }
     if (typeof err.status === 'number') {

@@ -43,6 +43,7 @@ function TrainingSessionCard({ session, onRegistered }: Props) {
   const [email, setEmail] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const [successMessage, setSuccessMessage] = useState<string | null>(null)
 
   function resetForm() {
     setName('')
@@ -53,6 +54,11 @@ function TrainingSessionCard({ session, onRegistered }: Props) {
   function handleCancel() {
     setShowForm(false)
     resetForm()
+  }
+
+  function openForm() {
+    setSuccessMessage(null)
+    setShowForm(true)
   }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -69,11 +75,24 @@ function TrainingSessionCard({ session, onRegistered }: Props) {
         body: JSON.stringify({ name, email }),
       })
 
-      if (res.ok) {
+      if (res.status === 201) {
         setShowForm(false)
         setName('')
         setEmail('')
+        setSuccessMessage("You're registered! We'll see you there.")
         // The page refetches so every card shows the server-authoritative count.
+        onRegistered()
+        return
+      }
+
+      if (res.status === 202) {
+        // Accepted onto the waitlist — explicitly not a confirmation.
+        setShowForm(false)
+        setName('')
+        setEmail('')
+        setSuccessMessage(
+          `You're on the waitlist for ${session.title}. We'll let you know if a spot opens up.`
+        )
         onRegistered()
         return
       }
@@ -83,8 +102,6 @@ function TrainingSessionCard({ session, onRegistered }: Props) {
         const body = (await res.json()) as { error?: string }
         if (res.status === 400 && body?.error) {
           message = body.error
-        } else if (res.status === 409) {
-          message = 'This session is full.'
         } else if (res.status === 404) {
           message = 'Training session not found.'
         }
@@ -144,7 +161,12 @@ function TrainingSessionCard({ session, onRegistered }: Props) {
             {formError}
           </p>
         )}
-        {!isFull &&
+        {successMessage && (
+          <p className="session-card__success" role="status">
+            {successMessage}
+          </p>
+        )}
+        {!successMessage &&
           (showForm ? (
             <form className="session-card__form" onSubmit={handleSubmit}>
               <label className="session-card__field">
@@ -173,19 +195,33 @@ function TrainingSessionCard({ session, onRegistered }: Props) {
               </label>
               <div className="session-card__form-actions">
                 <button type="submit" className="session-card__register" disabled={submitting}>
-                  {submitting ? 'Registering...' : 'Register'}
+                  {submitting
+                    ? isFull
+                      ? 'Joining...'
+                      : 'Registering...'
+                    : isFull
+                      ? 'Join Waitlist'
+                      : 'Register'}
                 </button>
                 <button type="button" className="session-card__cancel" onClick={handleCancel}>
                   Cancel
                 </button>
               </div>
             </form>
+          ) : isFull ? (
+            // A full session still accepts demand — onto the waitlist, never a confirmed seat.
+            <div className="session-card__waitlist">
+              {session.waitlistedCount > 0 && (
+                <span className="session-card__waitlist-count">
+                  {session.waitlistedCount} on waitlist
+                </span>
+              )}
+              <button type="button" className="session-card__register" onClick={openForm}>
+                Join Waitlist
+              </button>
+            </div>
           ) : (
-            <button
-              type="button"
-              className="session-card__register"
-              onClick={() => setShowForm(true)}
-            >
+            <button type="button" className="session-card__register" onClick={openForm}>
               Register
             </button>
           ))}
