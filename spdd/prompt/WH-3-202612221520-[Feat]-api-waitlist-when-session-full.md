@@ -8,7 +8,7 @@ Scope and boundaries:
 
 - Extend the existing WorkshopHub three-layer shape (Express route → service → Prisma) by reinterpreting the capacity fork inside `createRegistration`; no new endpoint, router, or architectural layer.
 - The full-session outcome on `POST /api/training-sessions/:id/registrations` changes from 409 to **202 `{ status: "waitlisted", position: N }`**; the confirmed outcome stays 201 with the same registration shape, now with `status: "confirmed"`.
-- Migrate the registration status vocabulary from the WH-2 placeholder `"registered"` to the lifecycle values `confirmed | waitlisted` (`cancelled` reserved for WH-4): schema default, seed fixture rows, and the WH-2-pinned tests are updated in the same change.
+- Migrate the registration status vocabulary from the WH-2 interim value `"registered"` to the lifecycle values `confirmed | waitlisted` (`cancelled` reserved for WH-4): schema default, seed fixture rows, and the WH-2-pinned tests are updated in the same change.
 - The session's denormalized `registered` counter remains the single occupancy truth; a waitlisted join must leave it untouched.
 - Attach the join path inline on each session card: full cards show a "Join Waitlist" entry point reusing the existing name/email form, with a waitlist-specific success message, and display the current waitlist size ("N on waitlist").
 - The session list and detail APIs gain an additive, **derived** per-session `waitlistedCount` (filtered relation count computed on read) to serve that display; no persisted counter is added.
@@ -87,7 +87,7 @@ Conservative design notes:
    - Atomicity: the fork is decided by the in-transaction conditional update only (never by the pre-check's snapshot), so a session that fills between pre-check and transaction still forks correctly. Both branches commit or roll back as one unit.
 
 3. **Business Logic — status vocabulary migration:**
-   - The confirmed-state value `"registered"` (WH-2 placeholder) becomes `"confirmed"`, matching the AC and the vocabulary of WH-5/WH-6/WH-9. The rename lands in the same change as the waitlist values so no story ships a split vocabulary.
+   - The confirmed-state value `"registered"` (the WH-2 interim default) becomes `"confirmed"`, matching the AC and the vocabulary of WH-5/WH-6/WH-9. The rename lands in the same change as the waitlist values so no story ships a split vocabulary.
    - `cancelled` is reserved in documentation/comments for WH-4; nothing writes it in this story.
    - Duplicates remain allowed: the same email can hold a confirmed seat and/or waitlist positions for the same session; the waitlist is unbounded (max size explicitly out of scope). Position is per-session, 1-indexed, ordered by join time.
    - Validation failures (400) still occur before any state change — including on full sessions, so a malformed join attempt yields 400, never a waitlist entry.
